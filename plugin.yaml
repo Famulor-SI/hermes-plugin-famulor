@@ -1,0 +1,35 @@
+name: famulor
+version: 0.1.0
+description: "Famulor AI voice agent tools (API v1) for Hermes Agent: assistants, calls, campaigns, phone numbers, knowledge bases and webhooks."
+author: Famulor (BEK Service GmbH)
+kind: tools
+requires_hermes: ">=0.21.4"
+homepage: https://github.com/Famulor-SI/hermes-plugin-famulor
+provides_hooks:
+  - pre_tool_call
+provides_tools:
+  - famulor_get_account
+  - famulor_get_balance
+  - famulor_list_assistants
+  - famulor_get_assistant
+  - famulor_list_calls
+  - famulor_get_call
+  - famulor_get_call_recording
+  - famulor_list_campaigns
+  - famulor_get_campaign
+  - famulor_list_campaign_leads
+  - famulor_list_phone_numbers
+  - famulor_list_knowledge_bases
+  - famulor_get_knowledge_base
+  - famulor_list_webhooks
+  - famulor_create_assistant
+  - famulor_update_assistant
+  - famulor_start_call
+  - famulor_add_campaign_lead
+  - famulor_create_webhook
+  - famulor_delete_webhook
+requires_env:
+  - FAMULOR_API_KEY
+# Optional (not required): FAMULOR_BASE_URL — HTTPS white-label host, e.g.
+# https://voice.example.com or https://voice.example.com/api/v1.
+# Defaults to https://app.famulor.io/api/v1.
