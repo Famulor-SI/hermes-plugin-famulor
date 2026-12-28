@@ -30,6 +30,8 @@ provides_tools:
   - famulor_delete_webhook
 requires_env:
   - FAMULOR_API_KEY
+# Optional (not required): FAMULOR_WEBHOOK_SECRET — profile-scoped signing secret
+# used only by famulor_create_webhook.
 # Optional (not required): FAMULOR_BASE_URL — HTTPS white-label host, e.g.
 # https://voice.example.com or https://voice.example.com/api/v1.
 # Defaults to https://app.famulor.io/api/v1.

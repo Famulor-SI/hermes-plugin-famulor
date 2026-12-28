@@ -39,7 +39,7 @@ class FakeTransport:
 @pytest.fixture
 def fake(monkeypatch):
     transport = FakeTransport(payload={"data": [{"id": "x1"}], "meta": {"pagination": {}}})
-    secrets = {"FAMULOR_API_KEY": KEY}
+    secrets = {"FAMULOR_API_KEY": KEY, "FAMULOR_WEBHOOK_SECRET": "s" * 20}
     monkeypatch.setattr(tools, "get_secret", lambda name, default="": secrets.get(name, default))
     monkeypatch.setattr(tools, "make_client",
                         lambda: FamulorClient(secrets["FAMULOR_API_KEY"], secrets.get("FAMULOR_BASE_URL"), transport=transport))
@@ -99,7 +99,7 @@ WRITE_CASES = [
      "POST", "/calls", {"assistant_id": "a1", "to_number": "+4915100000000", "variables": {"x": "1"}}),
     ("famulor_add_campaign_lead", {"campaign_id": "k1", "phone": "+491510000", "name": "Max"},
      "POST", "/campaigns/k1/leads", {"phone": "+491510000", "name": "Max"}),
-    ("famulor_create_webhook", {"url": "https://example.com/hook", "events": ["call.completed"], "secret": "s" * 20},
+    ("famulor_create_webhook", {"url": "https://example.com/hook", "events": ["call.completed"]},
      "POST", "/webhooks", {"url": "https://example.com/hook", "events": ["call.completed"], "secret": "s" * 20}),
     ("famulor_delete_webhook", {"webhook_id": "w1"}, "DELETE", "/webhooks/w1", None),
 ]
@@ -122,9 +122,9 @@ def test_write_tools(fake, name, args, method, path, body):
 @pytest.mark.parametrize("name,args", [
     ("famulor_start_call", {"assistant_id": "a1"}),
     ("famulor_add_campaign_lead", {"campaign_id": "k1"}),
-    ("famulor_create_webhook", {"url": "http://insecure", "events": ["call.completed"], "secret": "s" * 20}),
-    ("famulor_create_webhook", {"url": "https://ok", "events": ["nope"], "secret": "s" * 20}),
-    ("famulor_create_webhook", {"url": "https://ok", "events": ["call.completed"], "secret": "short"}),
+    ("famulor_create_webhook", {"url": "http://insecure", "events": ["call.completed"]}),
+    ("famulor_create_webhook", {"url": "https://ok", "events": ["nope"]}),
+    ("famulor_create_webhook", {"url": "https://ok", "events": ["call.completed"], "secret": "s" * 20}),
     ("famulor_update_assistant", {"assistant_id": "a1", "fields": {}}),
     ("famulor_get_assistant", {"assistant_id": "../balance"}),
     ("famulor_get_call", {"call_id": "a/b"}),
@@ -310,7 +310,7 @@ def test_hook_allows_reads(name):
 def test_hook_escalates_writes(name, args):
     decision = hooks.pre_tool_call(name, args)
     assert decision["action"] == "approve"
-    assert decision["message"] and len(decision["message"]) <= 400
+    assert decision["message"] and len(decision["message"]) <= hooks._MAX_MESSAGE
     assert re.fullmatch(name + r":[0-9a-f]{16}", decision["rule_key"])
 
 

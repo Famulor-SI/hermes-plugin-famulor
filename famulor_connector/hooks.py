@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 READ_TOOLS = frozenset({
@@ -32,10 +33,19 @@ WRITE_TOOLS = frozenset({
     "famulor_delete_webhook",
 })
 
-_MAX_MESSAGE = 400
+_MAX_MESSAGE = 4000
+_SENSITIVE = re.compile(r"secret|password|passwd|token|api[_-]?key|authorization|credential", re.IGNORECASE)
 
 
-def _s(value: object, limit: int = 80) -> str:
+def _safe(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(k): "[redacted]" if _SENSITIVE.search(str(k)) else _safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_safe(v) for v in value]
+    return value
+
+
+def _s(value: object, limit: int = 200) -> str:
     text = " ".join(str(value).split()) if value is not None else "?"
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
@@ -45,24 +55,40 @@ def _mask_phone(value: object) -> str:
     return text if len(text) <= 4 else "*" * (len(text) - 4) + text[-4:]
 
 
+def _details(args: dict, exclude: tuple[str, ...] = ()) -> str:
+    shown = {k: v for k, v in args.items() if k not in exclude}
+    if not shown:
+        return ""
+    return " Submitted: " + json.dumps(_safe(shown), ensure_ascii=True, sort_keys=True, default=str)
+
+
 def _message(tool: str, args: dict) -> str:
     if tool == "famulor_start_call":
         return (
             f"Place a REAL outbound phone call with assistant {_s(args.get('assistant_id'))} "
             f"to {_mask_phone(args.get('to_number'))} (billed to the Famulor account)"
+            + _details(args, ("assistant_id", "to_number"))
         )
     if tool == "famulor_add_campaign_lead":
-        return f"Add a lead to campaign {_s(args.get('campaign_id'))}; a running campaign may call or message it"
+        recipient = []
+        for key in ("name", "phone", "email"):
+            if args.get(key):
+                recipient.append(f"{key}={json.dumps(args[key], ensure_ascii=True, default=str)}")
+        who = ", ".join(recipient) or "unspecified recipient"
+        return (
+            f"Add a lead to campaign {_s(args.get('campaign_id'))}; recipient: {who}; "
+            "a running campaign may call or message it."
+            + _details(args, ("campaign_id", "name", "phone", "email"))
+        )
     if tool == "famulor_create_assistant":
-        return f"Create Famulor assistant {_s(args.get('name') or (args.get('fields') or {}).get('name'))}"
+        return "Create Famulor assistant." + _details(args)
     if tool == "famulor_update_assistant":
-        keys = sorted((args.get("fields") or {}).keys()) if isinstance(args.get("fields"), dict) else []
-        return f"Update Famulor assistant {_s(args.get('assistant_id'))} fields: {_s(', '.join(keys) or 'none')}"
+        return f"Update Famulor assistant {_s(args.get('assistant_id'))}." + _details(args, ("assistant_id",))
     if tool == "famulor_create_webhook":
-        return f"Create a Famulor webhook to {_s(args.get('url'), 120)} for events {_s(args.get('events'))}"
+        return "Create a Famulor webhook." + _details(args)
     if tool == "famulor_delete_webhook":
-        return f"Delete Famulor webhook {_s(args.get('webhook_id'))}"
-    return f"Approve {tool}"
+        return f"Delete Famulor webhook {_s(args.get('webhook_id'))}" + _details(args, ("webhook_id",))
+    return f"Approve {tool}" + _details(args)
 
 
 def _rule_key(tool: str, args: dict) -> str:
@@ -86,5 +112,6 @@ def pre_tool_call(tool_name: str, args: dict | None = None, **_: Any):
     except Exception:  # noqa: BLE001 - a bad preview must never skip approval
         message = f"Approve {tool_name}"
     if len(message) > _MAX_MESSAGE:
-        message = message[: _MAX_MESSAGE - 3] + "..."
+        suffix = " ... [preview truncated; additional submitted content is not shown]"
+        message = message[: _MAX_MESSAGE - len(suffix)] + suffix
     return {"action": "approve", "message": message, "rule_key": _rule_key(tool_name, args)}

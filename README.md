@@ -34,9 +34,13 @@ Provide the API key (Famulor → Settings → API keys) as a Hermes profile secr
 FAMULOR_API_KEY=fam_xxx
 # optional, HTTPS white-label host only:
 FAMULOR_BASE_URL=https://voice.example.com
+# only needed to create webhooks (16-256 characters):
+FAMULOR_WEBHOOK_SECRET=replace-with-your-signing-secret
 ```
 
 The plugin reads these through Hermes' profile secret scope, never directly from the process environment.
+Set `FAMULOR_WEBHOOK_SECRET` in your Hermes profile outside the chat. `famulor_create_webhook` does not accept a signing secret as a tool argument.
+The HTTP client refuses all redirects and only sends requests to the configured API origin.
 `FAMULOR_BASE_URL` must be `https://`; plain HTTP, `app.famulor.de` and `/api/user/*` routes are rejected.
 
 ## Tools

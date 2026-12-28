@@ -85,18 +85,21 @@ def validate_id(value: object, field: str = "id") -> str:
     return text
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect so credentials never leave the configured origin."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any):
+        return None
+
+
 def _default_transport(method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout: float):
     request = urllib.request.Request(url, data=body, method=method, headers=dict(headers))
+    opener = urllib.request.build_opener(_NoRedirect())
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with opener.open(request, timeout=timeout) as response:
             return response.status, response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(MAX_RESPONSE_BYTES + 1)
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args: Any, **kwargs: Any):  # pragma: no cover - defensive
-        return None
 
 
 class FamulorClient:
@@ -133,7 +136,13 @@ class FamulorClient:
         return headers
 
     def _url(self, path: str, query: Mapping[str, Any] | None = None) -> str:
+        if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
+            raise ValueError("request path must be relative to the Famulor API v1 root")
         url = self.base_url + path
+        target = urllib.parse.urlsplit(url)
+        base = urllib.parse.urlsplit(self.base_url)
+        if (target.scheme, target.netloc) != (base.scheme, base.netloc) or not target.path.startswith(base.path + "/"):
+            raise ValueError("request must stay on the configured Famulor API origin")
         if query:
             clean = {}
             for key, value in query.items():

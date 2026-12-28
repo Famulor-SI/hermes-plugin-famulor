@@ -9,7 +9,7 @@ from typing import Any
 from .client import FamulorClient, FamulorWriteUncertainError, validate_id
 
 REQUIRES_ENV = ["FAMULOR_API_KEY"]
-OPTIONAL_ENV = ["FAMULOR_BASE_URL"]
+OPTIONAL_ENV = ["FAMULOR_BASE_URL", "FAMULOR_WEBHOOK_SECRET"]
 
 try:  # pragma: no cover - exercised by the Hermes runtime only
     from agent.secret_scope import get_secret
@@ -139,11 +139,23 @@ def _create_webhook(a: dict):
     events = a.get("events")
     if not isinstance(events, list) or not events or not all(e in WEBHOOK_EVENTS for e in events):
         raise ValueError("events must be a non-empty list of: " + ", ".join(WEBHOOK_EVENTS))
-    secret = _str(a, "secret", True, 256)
-    if len(secret) < 16:
-        raise ValueError("secret must be 16-256 characters")
+    if "secret" in a:
+        raise ValueError("secret is not a tool argument; configure FAMULOR_WEBHOOK_SECRET in the Hermes profile")
+    secret = _secret("FAMULOR_WEBHOOK_SECRET")
+    if not 16 <= len(secret) <= 256:
+        raise ValueError("FAMULOR_WEBHOOK_SECRET must be configured in the Hermes profile (16-256 characters)")
     result = make_client().create_webhook(url, events, secret)
-    return result
+    return _redact_secret(result, secret)
+
+
+def _redact_secret(value: Any, secret: str) -> Any:
+    if isinstance(value, dict):
+        return {_redact_secret(k, secret): _redact_secret(v, secret) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_secret(v, secret) for v in value]
+    if isinstance(value, str):
+        return value.replace(secret, "[redacted]")
+    return value
 
 
 WEBHOOK_EVENTS = [
@@ -263,11 +275,10 @@ SCHEMAS: list[dict] = [
         "name": {"type": "string", "description": "Lead name."},
         "custom_fields": {"type": "object", "description": "Custom lead fields."},
     }, ["campaign_id"]),
-    _schema("famulor_create_webhook", "Create a signed webhook subscription. Deliveries carry X-Famulor-Signature: sha256=<hex>." + _APPROVAL, {
+    _schema("famulor_create_webhook", "Create a signed webhook subscription using FAMULOR_WEBHOOK_SECRET from the Hermes profile. Deliveries carry X-Famulor-Signature: sha256=<hex>." + _APPROVAL, {
         "url": {"type": "string", "description": "HTTPS receiver URL."},
         "events": {"type": "array", "items": {"type": "string", "enum": WEBHOOK_EVENTS}, "description": "Events to subscribe to."},
-        "secret": {"type": "string", "minLength": 16, "maxLength": 256, "description": "Signing secret (16-256 chars)."},
-    }, ["url", "events", "secret"]),
+    }, ["url", "events"]),
     _schema("famulor_delete_webhook", "Delete a webhook subscription." + _APPROVAL,
             {"webhook_id": _id("Webhook ID.")}, ["webhook_id"]),
 ]
